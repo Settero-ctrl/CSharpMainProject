@@ -16,6 +16,13 @@ namespace UnitBrains.Player
         private float _cooldownTime = 0f;
         private bool _overheated;
         private List<Vector2Int> _targets = new List<Vector2Int>();
+        private const int MaxTargetsForSmartChoice = 3;
+        private static int _unitCounter = 0;
+        private int _unitNumber;
+        public SecondUnitBrain()
+        {
+            _unitNumber = _unitCounter++;
+        }
 
         protected override void GenerateProjectiles(Vector2Int forTarget, List<BaseProjectile> intoList)
         {
@@ -40,59 +47,45 @@ namespace UnitBrains.Player
             {
                 return unit.Pos;
             }
-            Vector2Int target = _targets[0];
-            if (IsTargetInRange(target))
+
+            int maxTargets = Mathf.Min(MaxTargetsForSmartChoice, _targets.Count);
+            int targetIndex = _unitNumber % maxTargets;
+            Vector2Int target = _targets[targetIndex];
+
+            if (!IsTargetInRange(target))
             {
-                return unit.Pos;
+                return unit.Pos.CalcNextStepTowards(target);
             }
-            return unit.Pos.CalcNextStepTowards(target);
+
+            return unit.Pos;
         }
         protected override List<Vector2Int> SelectTargets()
         {
-            List<Vector2Int> allTargets = GetAllTargets().ToList();
+          
             List<Vector2Int> result = new List<Vector2Int>();
+            IEnumerable<Vector2Int> allTargets = GetAllTargets();
             _targets.Clear();
 
-            float minDistance = float.MaxValue;
-            Vector2Int bestTarget = Vector2Int.zero;
-            bool isTargetFound = false;
-
-            foreach (var target in allTargets)
+            foreach (var target in GetAllTargets())
             {
-                float distance = DistanceToOwnBase(target);
-                if (distance < minDistance)
-                {
-                    minDistance = distance;
-                    bestTarget = target;
-                    isTargetFound = true;
-                }
+                _targets.Add(target);
             }
-            if (isTargetFound)
-            {
-                if (IsTargetInRange(bestTarget))
-                {
-                    result.Add(bestTarget);
-                }
-                else
-                {
-                    _targets.Add(bestTarget);
-                }
-            }
-            else
+            if (_targets.Count == 0)
             {
                 int enemyId = IsPlayerUnitBrain ? RuntimeModel.BotPlayerId : RuntimeModel.PlayerId;
                 Vector2Int enemyBase = runtimeModel.RoMap.Bases[enemyId];
-                if (IsTargetInRange(enemyBase))
-                {
-                    result.Add(enemyBase);
-                }
-                else
-                {
-                    _targets.Add(enemyBase);
-                }
+                _targets.Add(enemyBase);
             }
+            SortByDistanceToOwnBase(_targets);
+            int maxTargets = Mathf.Min(MaxTargetsForSmartChoice, _targets.Count);
+            int targetIndex = _unitNumber % maxTargets;
+            Vector2Int selectedTarget = _targets[targetIndex];
 
-            return result;
+            if (IsTargetInRange(selectedTarget))
+            {
+                result.Add(selectedTarget);
+            }
+                return result;
         }
         public override void Update(float deltaTime, float time)
         {
